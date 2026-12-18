@@ -485,8 +485,8 @@ class BaseSoC(SoCMini):
                 with_ptm              = with_pcie_ptm,
                 # Completions of all the tags in one Block RAM instead of one FIFO per tag, and
                 # DMA descriptor tables in Block RAM instead of distributed RAM.
-                cmp_bufs_shared       = True,
-                dma_table_buffered    = True,
+                #cmp_bufs_shared       = True,
+                #dma_table_buffered    = True,
             )
             if self.qpll is not None:
                 self.pcie_phy.use_external_qpll(qpll_channel=self.qpll.get_channel("pcie"))
@@ -1164,6 +1164,34 @@ class BaseSoC(SoCMini):
                 self.crg.dmtd_mmcm.psincdec.eq( self.dmtd_mmcm_ps_gen.psincdec),
                 self.dmtd_mmcm_ps_gen.psdone.eq(self.crg.dmtd_mmcm.psdone),
             ]
+            
+
+            # Auxiliary Clock MMCM Phase Shift.
+            # ----------------------
+            clk_fb = self.ad9361.phy.rx_samplerate_clk
+            self.cd_fb62m5 = ClockDomain('fb62m5')
+            self.aux_mmcm_ps_gen = WRMMCMBackend(
+                cd_psclk   = "clk200",
+                cd_command = "wr_sys",
+                width      = wr_dac_bits,
+            )
+            self.auxfb_mmcm = S7MMCM(speedgrade=-3)
+            self.auxfb_mmcm.register_clkin(clk_fb, 10e6)
+            self.auxfb_mmcm.create_clkout(self.cd_fb62m5, 62.5e6, margin=0)
+            self.wr_core.add_aux_clock(
+                10e6,
+                clk_fb,
+                ClockSignal('fb62m5'),
+                self.aux_mmcm_ps_gen.command.data,
+                self.aux_mmcm_ps_gen.command.load,
+                )
+
+            self.comb += [
+                self.crg.auxclk_mmcm.psen.eq(     self.aux_mmcm_ps_gen.psen),
+                self.crg.auxclk_mmcm.psincdec.eq( self.aux_mmcm_ps_gen.psincdec),
+                self.aux_mmcm_ps_gen.psdone.eq(self.crg.auxclk_mmcm.psdone),
+                platform.request('sync_clk_in').eq(clk_fb),
+            ]
 
             # Timings Constraints.
             # --------------------
@@ -1177,6 +1205,8 @@ class BaseSoC(SoCMini):
                 )
             platform.add_platform_command("create_clock -name wr_txoutclk -period 16.000 [get_pins -hierarchical *gtpe2_i/TXOUTCLK]")
             platform.add_platform_command("create_clock -name wr_rxoutclk -period 16.000 [get_pins -hierarchical *gtpe2_i/RXOUTCLK]")
+            platform.add_platform_command("set_property CLOCK_DEDICATED_ROUTE BACKBONE [get_nets clk100_IBUF]")
+            platform.add_platform_command("set_property CLOCK_DEDICATED_ROUTE BACKBONE [get_nets main_crg_s7mmcm0_clkin_signal]")
             platform.add_false_path_constraints(
                 "wr_rxoutclk",
                 "wr_txoutclk",

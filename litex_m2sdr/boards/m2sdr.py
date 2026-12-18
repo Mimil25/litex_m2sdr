@@ -140,6 +140,15 @@ class CRG(LiteXModule):
             self.dmtd_mmcm.create_clkout(self.cd_clk_62m5_dmtd, 62.5e6, margin=0)
             self.dmtd_mmcm.expose_dps("clk200", with_csr=False)
             self.dmtd_mmcm.params.update(p_CLKOUT0_USE_FINE_PS="TRUE")
+            
+            # Aux Clock MMCM (10MHz).
+            self.cd_auxclk = ClockDomain()
+            self.auxclk_mmcm = S7MMCM(speedgrade=-3, fractional=False)
+            self.comb += self.auxclk_mmcm.reset.eq(self.rst)
+            self.auxclk_mmcm.register_clkin(ClockSignal("clk100"), 100e6)
+            self.auxclk_mmcm.create_clkout(self.cd_auxclk, 10e6, margin=0)
+            self.auxclk_mmcm.expose_dps("clk200", with_csr=False)
+            self.auxclk_mmcm.params.update(p_CLKOUT0_USE_FINE_PS="TRUE")
 
 # M2SDR Board -------------------------------------------------------------------------------------
 
@@ -192,7 +201,8 @@ class M2SDRBoard(SDRBoard):
         soc.bus.add_master(name="si5351", master=soc.si5351.sequencer.bus)
 
         # SI5351 ClkIn Ext/uFL.
-        soc.comb += soc.si5351.clkin_ufl.eq(platform.request("sync_clk_in"))
+        #soc.comb += soc.si5351.clkin_ufl.eq(platform.request("sync_clk_in"))
+        soc.comb += soc.si5351.clkin_ufl.eq(ClockSignal('auxclk'))
 
         # SI5351 ClkIn/Out.
         self.si5351_clk0 = platform.request("si5351_clk0")

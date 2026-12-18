@@ -135,7 +135,9 @@ class AD9361PHY(LiteXModule):
         # Maintains a free-running counter, reset to 1 on RX_FRAME rising edge for synchronization.
         rx_count   = Signal(2)
         rx_frame_d = Signal()
+        self.rx_samplerate_clk = Signal()
         self.sync.rfic += [
+            self.rx_samplerate_clk.eq(rx_count < 2),
             rx_frame_d.eq(rx_frame),
             rx_count.eq(rx_count + 1),
             If(rx_frame & ~rx_frame_d,
